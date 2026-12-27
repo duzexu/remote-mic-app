@@ -632,15 +632,19 @@ struct VoiceInputSettingsView: View {
                 Text("voice_input.test.title")
                     .font(.system(size: 13.5, weight: .semibold))
                 ZStack(alignment: .trailing) {
-                    TextField(
-                        "",
-                        text: $voiceTestText,
-                        prompt: Text(LocalizedStringKey(settings.usesRestoredFnTap ? "voice_input.test.toggle" : "voice_input.test.placeholder")),
-                        axis: .vertical
-                    )
+                    let prompt = Text(LocalizedStringKey(
+                        settings.usesRestoredFnTap ? "voice_input.test.toggle" : "voice_input.test.placeholder"
+                    ))
+                    Group {
+                        if #available(macOS 13.0, *) {
+                            TextField("", text: $voiceTestText, prompt: prompt, axis: .vertical)
+                                .lineLimit(1...3)
+                        } else {
+                            TextField("", text: $voiceTestText, prompt: prompt)
+                        }
+                    }
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .lineLimit(1...3)
                     .focused($isVoiceTestFieldFocused)
                     .padding(.leading, 12)
                     .padding(.trailing, voiceTestText.isEmpty ? 12 : 34)

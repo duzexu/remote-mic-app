@@ -603,6 +603,21 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
   file "$APPLE_REMOTE_HCI_SERVICE" | rg -q 'Mach-O 64-bit executable'
   file "$OPUS_DYLIB" | rg -q 'Mach-O 64-bit dynamically linked shared library'
 fi
+driver_archive="$APP/Contents/Resources/VirtualMicrophone.zip"
+if [[ "${SAYALL_LOCAL_MACOS12:-0}" == 1 ]]; then
+  test "$SAYALL_BUILD_CHANNEL" = public
+  test "$(plutil -extract SayAllDriverSHA256 raw -o - "$PLIST")" = "$(shasum -a 256 "$driver_archive" | awk '{print $1}')"
+  (
+    stage="$(mktemp -d)"
+    trap '/bin/rm -rf -- "$stage"' EXIT
+    ditto -x -k "$driver_archive" "$stage"
+    cmp "$stage/install.zsh" "$ROOT/packaging/virtual-mic-driver/local/install.zsh"
+    cmp "$stage/driver-naming.zsh" "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh"
+    "$ROOT/scripts/verify-virtual-mic-driver.sh" "$stage/MiRemoteV2ch.driver" brand
+  )
+else
+  test ! -e "$driver_archive"
+fi
 ARCHS="$(lipo -archs "$BINARY")"
 test "$ARCHS" = "$RELEASE_ARCH"
 test "$(lipo -archs "$MCP_HELPER")" = "$RELEASE_ARCH"

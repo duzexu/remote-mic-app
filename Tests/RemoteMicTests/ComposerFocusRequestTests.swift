@@ -19,7 +19,7 @@ struct ComposerFocusRequestTests {
     /// 这不是产品契约——产品契约是 `perform` 默认的 10 秒超时，见
     /// `productionTimeoutRemainsTenSeconds`。这里只是「测试环境里主队列最坏
     /// 可能排多久」的余量，取实测最坏值（27 秒）的两倍以上。
-    nonisolated private static let mainQueueDeliveryBudget = Duration.seconds(60)
+    nonisolated private static let mainQueueDeliveryBudget = ComposerFocusRequest.Timeout.seconds(60)
 
     /// 等到 `condition` 成立或预算耗尽。
     ///
@@ -179,6 +179,6 @@ struct ComposerFocusRequestTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/ComposerFocusRequest.swift"),
             encoding: .utf8
         )
-        #expect(source.contains("timeout: Duration = .seconds(10)"))
+        #expect(source.contains("timeout: Timeout = .seconds(10)"))
     }
 }

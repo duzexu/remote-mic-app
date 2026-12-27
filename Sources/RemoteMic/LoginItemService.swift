@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import ServiceManagement
@@ -16,6 +17,7 @@ protocol LoginItemControlling: AnyObject {
     func openLoginItemsSettings()
 }
 
+@available(macOS 13.0, *)
 private final class SystemLoginItemController: LoginItemControlling {
     private let service = SMAppService.mainApp
 
@@ -45,15 +47,45 @@ private final class SystemLoginItemController: LoginItemControlling {
     }
 }
 
+/// Monterey users manage login items in System Preferences; never claim registration.
+private final class LegacyLoginItemController: LoginItemControlling {
+    private enum Failure: Error { case automaticRegistrationUnavailable }
+    var status: LoginItemRegistrationStatus { .notRegistered }
+
+    func register() throws {
+        AppLogger.shared.write("LOGIN ITEM phase=failed result=unsupported reason=legacy_system")
+        openLoginItemsSettings()
+        throw Failure.automaticRegistrationUnavailable
+    }
+
+    func unregister() throws {
+        throw Failure.automaticRegistrationUnavailable
+    }
+
+    func openLoginItemsSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preferences.users?startupItemsPref") else { return }
+        let opened = NSWorkspace.shared.open(url)
+        AppLogger.shared.write("LOGIN ITEM settings phase=completed result=\(opened ? "opened" : "failed")")
+    }
+}
+
 final class LoginItemService: ObservableObject {
     @Published private(set) var status: LoginItemRegistrationStatus
     @Published private(set) var didFailToUpdate = false
 
     private let controller: LoginItemControlling
 
-    init(controller: LoginItemControlling = SystemLoginItemController()) {
-        self.controller = controller
-        status = controller.status
+    init(controller: LoginItemControlling? = nil) {
+        let resolved: LoginItemControlling
+        if let controller {
+            resolved = controller
+        } else if #available(macOS 13.0, *) {
+            resolved = SystemLoginItemController()
+        } else {
+            resolved = LegacyLoginItemController()
+        }
+        self.controller = resolved
+        status = resolved.status
     }
 
     var isEnabled: Bool {

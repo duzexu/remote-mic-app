@@ -12452,6 +12452,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         bluetoothVoiceActive || activeMobileVoiceSource != nil ||
             !appleRemoteVoiceDevices.isEmpty || appleRemoteVoiceStopping || isPlayingTestTone
     }
+#if SAYALL_LOCAL_MACOS12
+
+    var requestMicrophoneInstallation: (() -> Void)?
+
+    var microphoneInstallationBusy: Bool {
+        hasActiveVirtualAudioSource || isStreaming || macMicrophoneState.isActive ||
+            isRecordingPlaybackPlaying || audioOutput.pendingVoiceBufferCountForDiagnostics > 0 ||
+            systemAudioSuspensionState.isSuspended
+    }
+#endif
 
     private func resumeVirtualAudioOutputIfNeeded(reason: String) {
         guard shouldKeepVirtualAudioActive else {

@@ -34,14 +34,20 @@ final class ComposerFocusRequest: @unchecked Sendable {
         continuation?.resume(with: result)
     }
 
+    struct Timeout: Sendable {
+        let nanoseconds: UInt64
+        static func seconds(_ value: UInt64) -> Self { .init(nanoseconds: value * 1_000_000_000) }
+        static func milliseconds(_ value: UInt64) -> Self { .init(nanoseconds: value * 1_000_000) }
+    }
+
     static func perform(
-        timeout: Duration = .seconds(10),
+        timeout: Timeout = .seconds(10),
         start: @escaping (ApplicationFocusRequestGate, UInt64, @escaping (Bool) -> Void) -> Bool
     ) async throws -> Bool {
         let request = ComposerFocusRequest()
         let timeoutTask = Task {
             do {
-                try await Task.sleep(for: timeout)
+                try await Task.sleep(nanoseconds: timeout.nanoseconds)
                 request.finish(.failure(Failure.timedOut))
             } catch {}
         }

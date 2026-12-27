@@ -742,6 +742,7 @@ struct VersionTapRevealCounter {
     }
 }
 
+@available(macOS 13.0, *)
 private struct StatisticsColumnsLayout: Layout {
     private let spacing: CGFloat = 14
 
@@ -4070,23 +4071,30 @@ struct SettingsView: View {
                         .id(profile.id)
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                cards.fixedSize(horizontal: true, vertical: false)
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        cards
-                            .padding(.horizontal, 2)
+            let scrollingCards = ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    cards
+                        .padding(.horizontal, 2)
+                }
+                // 三款遥控器同时在线时卡片行放不下：选中的那张可能在视口之外（Chromecast
+                // 排最后，最容易被完全挡住），用户看到的画布就和顶部高亮对不上。卡片行
+                // 必须自己把当前选中的那张滚进视野。
+                .onAppear { revealSelectedRemoteCard(using: proxy) }
+                .onChange(of: settings.selectedRemoteProfileID) { _ in
+                    revealSelectedRemoteCard(using: proxy, animated: true)
+                }
+                .onChange(of: visibleProfiles.map(\.id)) { _ in
+                    revealSelectedRemoteCard(using: proxy)
+                }
+            }
+            Group {
+                if #available(macOS 13.0, *) {
+                    ViewThatFits(in: .horizontal) {
+                        cards.fixedSize(horizontal: true, vertical: false)
+                        scrollingCards
                     }
-                    // 三款遥控器同时在线时卡片行放不下：选中的那张可能在视口之外（Chromecast
-                    // 排最后，最容易被完全挡住），用户看到的画布就和顶部高亮对不上。卡片行
-                    // 必须自己把当前选中的那张滚进视野。
-                    .onAppear { revealSelectedRemoteCard(using: proxy) }
-                    .onChange(of: settings.selectedRemoteProfileID) { _ in
-                        revealSelectedRemoteCard(using: proxy, animated: true)
-                    }
-                    .onChange(of: visibleProfiles.map(\.id)) { _ in
-                        revealSelectedRemoteCard(using: proxy)
-                    }
+                } else {
+                    scrollingCards
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -7128,9 +7136,18 @@ struct SettingsView: View {
             VStack(spacing: 14) {
                 sharePanel(for: .statistics)
                 statisticsSummaryGrid
-                StatisticsColumnsLayout {
-                    statisticsRankingPanel
+                if #available(macOS 13.0, *) {
+                    StatisticsColumnsLayout {
+                        statisticsRankingPanel
+                        VStack(spacing: 14) {
+                            statisticsCalendarPanel
+                            statisticsVoiceSessionRankingPanel
+                        }
+                    }
+                } else {
+                    // A vertical stack keeps every panel reachable through the page scroll view.
                     VStack(spacing: 14) {
+                        statisticsRankingPanel
                         statisticsCalendarPanel
                         statisticsVoiceSessionRankingPanel
                     }
@@ -7139,22 +7156,31 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder
     private var statisticsSummaryGrid: some View {
         // Keep the approved layout as one row at the default width; only the narrowest windows wrap.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                ForEach(statisticsMetrics) { metric in
-                    ProfileMetricCard(metric: metric)
-                        .frame(minWidth: 170, maxWidth: .infinity)
+        if #available(macOS 13.0, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    ForEach(statisticsMetrics) { metric in
+                        ProfileMetricCard(metric: metric)
+                            .frame(minWidth: 170, maxWidth: .infinity)
+                    }
                 }
+                statisticsSummaryFallbackGrid
             }
-            LazyVGrid(
-                columns: [GridItem(.flexible()), GridItem(.flexible())],
-                spacing: 12
-            ) {
-                ForEach(statisticsMetrics) { metric in
-                    ProfileMetricCard(metric: metric)
-                }
+        } else {
+            statisticsSummaryFallbackGrid
+        }
+    }
+
+    private var statisticsSummaryFallbackGrid: some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible()), GridItem(.flexible())],
+            spacing: 12
+        ) {
+            ForEach(statisticsMetrics) { metric in
+                ProfileMetricCard(metric: metric)
             }
         }
     }
@@ -9448,6 +9474,7 @@ struct StatisticsHeatmapMetrics {
     }
 }
 
+@available(macOS 13.0, *)
 private struct StatisticsHeatmapLayout: Layout {
     let columns: Int
 
@@ -9459,6 +9486,46 @@ private struct StatisticsHeatmapLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading,
                              proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+private struct StatisticsHeatmapHeightPreference: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// GeometryReader needs an explicit height inside the page's vertical scroll view on macOS 12.
+private struct StatisticsHeatmapFallback<Content: View>: View {
+    let columns: Int
+    let content: Content
+    @State private var measuredHeight: CGFloat = 0
+
+    init(columns: Int, @ViewBuilder content: () -> Content) {
+        self.columns = columns
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: StatisticsHeatmapHeightPreference.self,
+                        value: StatisticsHeatmapMetrics(width: proxy.size.width, columns: columns).height
+                    )
+                }
+            }
+            .frame(height: measuredHeight > 0
+                ? measuredHeight
+                : StatisticsHeatmapMetrics(width: 500, columns: columns).height)
+            .onPreferenceChange(StatisticsHeatmapHeightPreference.self) { height in
+                if height.isFinite && height > 0 && measuredHeight != height {
+                    measuredHeight = height
+                }
+            }
     }
 }
 
@@ -9504,85 +9571,96 @@ private struct StatisticsHeatmap: View {
         )
     }
 
+    @ViewBuilder
     var body: some View {
-        StatisticsHeatmapLayout(columns: max(1, days.count / 7)) {
-            GeometryReader { proxy in
-                let columnCount = max(1, days.count / 7)
-                let metrics = StatisticsHeatmapMetrics(width: proxy.size.width, columns: columnCount)
-                let cellSize = metrics.cellSize
+        if #available(macOS 13.0, *) {
+            StatisticsHeatmapLayout(columns: max(1, days.count / 7)) {
+                heatmapContent
+            }
+        } else {
+            StatisticsHeatmapFallback(columns: max(1, days.count / 7)) {
+                heatmapContent
+            }
+        }
+    }
 
-                HStack(alignment: .top, spacing: 8) {
-                    // Keep weekday labels visible when earlier columns scroll offscreen.
-                    VStack(alignment: .leading, spacing: cellSpacing) {
-                        ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { _, label in
-                            Text(label)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .frame(width: weekdayLabelWidth, height: cellSize, alignment: .leading)
-                        }
+    private var heatmapContent: some View {
+        GeometryReader { proxy in
+            let columnCount = max(1, days.count / 7)
+            let metrics = StatisticsHeatmapMetrics(width: proxy.size.width, columns: columnCount)
+            let cellSize = metrics.cellSize
+
+            HStack(alignment: .top, spacing: 8) {
+                // Keep weekday labels visible when earlier columns scroll offscreen.
+                VStack(alignment: .leading, spacing: cellSpacing) {
+                    ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { _, label in
+                        Text(label)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(width: weekdayLabelWidth, height: cellSize, alignment: .leading)
                     }
-                    .padding(.top, 26)
+                }
+                .padding(.top, 26)
 
-                    ScrollViewReader { scrollProxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ZStack(alignment: .topLeading) {
-                                    ForEach(Array(monthMarkers.enumerated()), id: \.offset) { _, marker in
-                                        Text(marker.label)
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                            .frame(width: 36, alignment: .leading)
-                                            .offset(x: min(
-                                                CGFloat(marker.column) * (cellSize + cellSpacing),
-                                                metrics.gridWidth - 36
-                                            ))
-                                    }
+                ScrollViewReader { scrollProxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ZStack(alignment: .topLeading) {
+                                ForEach(Array(monthMarkers.enumerated()), id: \.offset) { _, marker in
+                                    Text(marker.label)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .frame(width: 36, alignment: .leading)
+                                        .offset(x: min(
+                                            CGFloat(marker.column) * (cellSize + cellSpacing),
+                                            metrics.gridWidth - 36
+                                        ))
                                 }
-                                .frame(width: metrics.gridWidth, height: 18, alignment: .leading)
+                            }
+                            .frame(width: metrics.gridWidth, height: 18, alignment: .leading)
 
-                                VStack(alignment: .leading, spacing: cellSpacing) {
-                                    ForEach(0..<7, id: \.self) { row in
-                                        HStack(spacing: cellSpacing) {
-                                            ForEach(0..<columnCount, id: \.self) { column in
-                                                let index = column * 7 + row
-                                                let day = days[index]
-                                                Button {
-                                                    guard let date = day.date else { return }
-                                                    selectedDate = date
-                                                } label: {
-                                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                                        .fill(fillColor(for: day))
-                                                        .overlay {
-                                                            if let date = day.date,
-                                                               calendar.isDateInToday(date) {
-                                                                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                                                    .stroke(Color.accentColor, lineWidth: 1)
-                                                            }
+                            VStack(alignment: .leading, spacing: cellSpacing) {
+                                ForEach(0..<7, id: \.self) { row in
+                                    HStack(spacing: cellSpacing) {
+                                        ForEach(0..<columnCount, id: \.self) { column in
+                                            let index = column * 7 + row
+                                            let day = days[index]
+                                            Button {
+                                                guard let date = day.date else { return }
+                                                selectedDate = date
+                                            } label: {
+                                                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                                    .fill(fillColor(for: day))
+                                                    .overlay {
+                                                        if let date = day.date,
+                                                           calendar.isDateInToday(date) {
+                                                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                                                .stroke(Color.accentColor, lineWidth: 1)
                                                         }
-                                                        .frame(width: cellSize, height: cellSize)
-                                                }
-                                                .buttonStyle(.plain)
-                                                .help(summary(for: day))
-                                                .accessibilityLabel(summary(for: day))
+                                                    }
+                                                    .frame(width: cellSize, height: cellSize)
                                             }
+                                            .buttonStyle(.plain)
+                                            .help(summary(for: day))
+                                            .accessibilityLabel(summary(for: day))
                                         }
                                     }
                                 }
                             }
-                            .padding(.trailing, 6)
-                            .id("calendar-trailing")
                         }
-                        .onAppear {
-                            scrollProxy.scrollTo("calendar-trailing", anchor: .trailing)
-                        }
-                        .onChange(of: proxy.size.width) { _ in
-                            scrollProxy.scrollTo("calendar-trailing", anchor: .trailing)
-                        }
-                        .onChange(of: days.last?.id) { _ in
-                            scrollProxy.scrollTo("calendar-trailing", anchor: .trailing)
-                        }
+                        .padding(.trailing, 6)
+                        .id("calendar-trailing")
+                    }
+                    .onAppear {
+                        scrollProxy.scrollTo("calendar-trailing", anchor: .trailing)
+                    }
+                    .onChange(of: proxy.size.width) { _ in
+                        scrollProxy.scrollTo("calendar-trailing", anchor: .trailing)
+                    }
+                    .onChange(of: days.last?.id) { _ in
+                        scrollProxy.scrollTo("calendar-trailing", anchor: .trailing)
                     }
                 }
             }
@@ -9680,6 +9758,7 @@ private enum UsageChartMetric {
     }
 }
 
+@available(macOS 13.0, *)
 private struct UsageBarChart: View {
     let title: String
     let subtitle: String

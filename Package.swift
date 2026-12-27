@@ -290,10 +290,21 @@ if buttonProfilesTestAccessEnabled && privateArtifactsAvailable {
     fatalError("free button profile test access excludes private membership artifacts")
 }
 let chromecastEnabled = privateChromecastEnabled || !(chromecastPackagePath ?? "").isEmpty
-let macOSPlatform: SupportedPlatform = ProcessInfo.processInfo.environment["RELEASE_VARIANT"] == "intel"
-    ? .macOS(.v13)
-    : .macOS(.v14)
+let localMacOS12 = ProcessInfo.processInfo.environment["SAYALL_LOCAL_MACOS12"] == "1"
+if localMacOS12 && (!["intel", "apple-silicon"].contains(ProcessInfo.processInfo.environment["RELEASE_VARIANT"] ?? "") ||
+    ProcessInfo.processInfo.environment["SAYALL_PRIVATE_PLATFORM_MODE"] != "public" ||
+    privateSwiftPMEnabled || privateArtifactsAvailable || macRemoteEnabled || siriRemoteEnabled ||
+    !(combinationActionsPackagePath ?? "").isEmpty || !(buttonProfilesPackagePath ?? "").isEmpty ||
+    !(chromecastPackagePath ?? "").isEmpty) {
+    fatalError("macOS 12 local builds require a public Intel or Apple Silicon configuration without private inputs")
+}
+let macOSPlatform: SupportedPlatform = localMacOS12
+    ? .macOS(.v12)
+    : ProcessInfo.processInfo.environment["RELEASE_VARIANT"] == "intel"
+        ? .macOS(.v13)
+        : .macOS(.v14)
 var remoteMicSwiftSettings: [SwiftSetting] = []
+if localMacOS12 { remoteMicSwiftSettings.append(.define("SAYALL_LOCAL_MACOS12")) }
 // Match the existing optional-interface probes: old private packages keep their
 // original initializer, while source and binary packages exposing this API share the host poll.
 let siriPermissionMonitorAvailable = [
@@ -505,6 +516,7 @@ var remoteMicLinkerSettings: [LinkerSetting] = []
 if privateArtifactsAvailable { remoteMicLinkerSettings.append(.unsafeFlags(["-Xlinker", "-ObjC"])) }
 
 var remoteMicTestSwiftSettings: [SwiftSetting] = []
+if localMacOS12 { remoteMicTestSwiftSettings.append(.define("SAYALL_LOCAL_MACOS12")) }
 if profileAutosaveAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_AUTOSAVE")) }
 if buttonHoldModesAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_HOLD_MODES")) }
 if directionalProfileHoldAvailable {

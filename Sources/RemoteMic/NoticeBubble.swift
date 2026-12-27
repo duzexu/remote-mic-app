@@ -173,7 +173,7 @@ struct NoticeBubble: View {
     }
 
     var body: some View {
-        NoticeBubbleWidthLayout(maxWidth: 400) {
+        NoticeBubbleWidthContainer {
             VStack(alignment: .leading, spacing: 5) {
                 titleRow
                 if let context, !context.isEmpty {
@@ -262,9 +262,9 @@ struct NoticeBubble: View {
             action.perform()
         } label: {
             Text(action.title)
+                .underline()
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(bodyColor)
-                .underline()
                 .padding(.vertical, 5)
                 .contentShape(Rectangle())
         }
@@ -340,6 +340,21 @@ struct NoticeBubble: View {
 /// 设计稿的 400pt 是长文案上限，不是固定宽度：短文案按内容收窄，长文案在这里换行。
 /// 常规 360pt 留给短提示；400pt 覆盖设计稿的英文长文案，也让中文错误标题
 /// 在真实宿主（常用语失败窗 380pt）里不会把最后一个字挤到第二行。
+private struct NoticeBubbleWidthContainer<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    @ViewBuilder var body: some View {
+        if #available(macOS 13.0, *) {
+            NoticeBubbleWidthLayout(maxWidth: 400) { content() }
+        } else {
+            content()
+                .frame(maxWidth: 400, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+@available(macOS 13.0, *)
 private struct NoticeBubbleWidthLayout: Layout {
     let maxWidth: CGFloat
 

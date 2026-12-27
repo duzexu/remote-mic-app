@@ -142,7 +142,7 @@ final class LocalizationStore: ObservableObject {
     func text(_ key: String) -> String {
         let template = rawText(key)
         guard template.contains("%{accessibility") else { return template }
-        let isEnglish = locale.language.languageCode?.identifier == "en"
+        let isEnglish = locale.languageCode == "en"
         let name = accessibilityPermissionEra.systemName(isEnglish: isEnglish)
         let title = accessibilityPermissionEra.displayTitle(isEnglish: isEnglish)
         return template

@@ -1921,3 +1921,22 @@
 "voice_input.trigger.key.short.right_command" = "右 Command";
 "voice_input.trigger.key.short.left_option" = "左 Option";
 "voice_input.trigger.key.short.right_option" = "右 Option";
+
+"mic.install.menu" = "安装虚拟麦克风…";
+"mic.install.title" = "无线麦 SayAll 虚拟麦克风";
+"mic.install.prompt" = "安装需要管理员授权，必要时会修复系统音频目录的写入权限。音频服务重启时声音会短暂中断，请先结束通话和录音。取消后可从应用菜单重试。";
+"mic.install.repair" = "安装或修复虚拟麦克风";
+"mic.install.duplicate" = "检测到另一份无线麦 SayAll 麦克风驱动。已保留现有驱动，请复制诊断信息并联系支持。";
+"mic.install.directory" = "无法安全访问系统音频目录。请复制诊断信息并联系支持，保留现有驱动。";
+"mic.install.state" = "无法保存虚拟麦克风的安装记录。请复制诊断信息并联系支持。";
+"mic.install.link" = "音频驱动或所在目录是符号链接，安装已停止。请复制诊断信息并联系支持。";
+"mic.install.write" = "无法将驱动写入系统音频目录。请检查可用磁盘空间，再从应用菜单重试。";
+"mic.install.action" = "安装虚拟麦克风";
+"mic.install.ready" = "系统已识别 SayAll 虚拟麦克风。请在无线麦 SayAll 和语音输入工具中选择同一个设备。";
+"mic.install.existing" = "检测到已有驱动，但音频设备尚未就绪。请重启 Mac，再从应用菜单重新检测。原驱动已保留。";
+"mic.install.busy" = "音频正在使用或安装请求已过期。请结束录音和播放，再从应用菜单重试。";
+"mic.install.invalid" = "无法验证驱动。请重新解压与这台 Mac 芯片匹配的无线麦 SayAll 应用后重试。";
+"mic.install.restart" = "系统还未识别到完整的音频设备。请保存工作并重启 Mac，然后再次打开无线麦 SayAll。";
+"mic.install.failed" = "安装未完成。请确认有管理员权限，再从应用菜单选择“安装虚拟麦克风…”重试。";
+"mic.install.timeout" = "等待安装结果超时。请从应用菜单选择“安装虚拟麦克风…”重新检测。";
+"mic.install.unknown" = "暂时读不到系统音频设备。请稍后从应用菜单重新检测。";

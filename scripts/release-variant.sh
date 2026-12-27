@@ -44,5 +44,21 @@ case "$RELEASE_VARIANT" in
     ;;
 esac
 
+# An explicit public self-use target, never a replacement for either release lane.
+if [[ "${SAYALL_LOCAL_MACOS12:-0}" == 1 ]]; then
+  if [[ "${SAYALL_PRIVATE_PLATFORM_MODE:-}" != public ||
+        "${SAYALL_BUILD_CHANNEL:-public}" != public ]]; then
+    print -u2 "macOS 12 local builds require the public self-use configuration."
+    return 1
+  fi
+  if [[ "$RELEASE_VARIANT" == intel ]]; then
+    RELEASE_TRIPLE="x86_64-apple-macosx12.0"
+  else
+    RELEASE_TRIPLE="arm64-apple-macosx12.0"
+  fi
+  RELEASE_MIN_SYSTEM_VERSION="12.0"
+  RELEASE_MIN_SYSTEM_MAJOR="12"
+fi
+
 test -f "$RELEASE_CONFIG_PLIST"
 export RELEASE_VARIANT

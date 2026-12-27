@@ -84,14 +84,20 @@ if [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
   dirty=true
 fi
 
-if [[ "$(uname -m)" == x86_64 ]]; then
+export SAYALL_PRIVATE_PLATFORM_MODE="$local_mode"
+if [[ "${SAYALL_LOCAL_MACOS12:-0}" == 1 && -n "${RELEASE_VARIANT:-}" ]]; then
+  # Cross-build only for an explicitly staged Monterey self-use package.
+  [[ "${SAYALL_LOCAL_DEFER_LAUNCH:-0}" == 1 && -n "${SAYALL_LOCAL_APP_TARGET:-}" ]] || {
+    print -u2 "An explicit Monterey variant needs a staging target and deferred launch."
+    exit 1
+  }
+elif [[ "$(uname -m)" == x86_64 ]]; then
   RELEASE_VARIANT=intel
 else
   RELEASE_VARIANT=apple-silicon
 fi
 source "$ROOT/scripts/release-variant.sh"
 export CONFIGURATION=release
-export SAYALL_PRIVATE_PLATFORM_MODE="$local_mode"
 if [[ "$local_mode" == public ]]; then
   export SAYALL_BUILD_CHANNEL=public
 else
@@ -107,6 +113,9 @@ else
   export REQUIRE_SAYALL_MAC_REMOTE_PACKAGE=1
   export REQUIRE_SAYALL_CHROMECAST=1
   export REQUIRE_SIRI_REMOTE_SIGNING=1
+fi
+if [[ "${SAYALL_LOCAL_MACOS12:-0}" == 1 ]]; then
+  "$ROOT/scripts/build-virtual-mic-driver.sh"
 fi
 "$ROOT/scripts/build-app.sh"
 
@@ -157,7 +166,12 @@ install_app() {
   }
 }
 
-for old_app in /Applications/SayAll.app "$TARGET" "$FALLBACK"; do
+# A staged package never replaces a running system installation.
+old_apps=("$TARGET" "$FALLBACK")
+if [[ "${SAYALL_LOCAL_DEFER_LAUNCH:-0}" != 1 || -z "${SAYALL_LOCAL_APP_TARGET:-}" ]]; then
+  old_apps+=(/Applications/SayAll.app)
+fi
+for old_app in "${old_apps[@]}"; do
   for pid in $(pgrep -fx -- "$old_app/Contents/MacOS/RemoteMic" || true); do
     kill -TERM "$pid"
     for attempt in {1..25}; do

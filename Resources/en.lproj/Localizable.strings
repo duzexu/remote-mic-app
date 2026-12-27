@@ -1922,3 +1922,22 @@
 "voice_input.trigger.key.short.right_command" = "Right Command";
 "voice_input.trigger.key.short.left_option" = "Left Option";
 "voice_input.trigger.key.short.right_option" = "Right Option";
+
+"mic.install.menu" = "Install Virtual Microphone…";
+"mic.install.title" = "SayAll Virtual Microphone";
+"mic.install.prompt" = "Installation requires administrator approval and may correct write permissions on audio folders. Finish calls and recordings first. Audio will pause briefly. You can retry from the app menu.";
+"mic.install.repair" = "Install or Repair Virtual Microphone";
+"mic.install.duplicate" = "Another copy of the SayAll microphone driver was found and preserved. Copy the diagnostics and contact support.";
+"mic.install.directory" = "The system audio folder cannot be accessed safely. Copy the diagnostics and contact support.";
+"mic.install.state" = "The microphone installation record could not be saved. Copy the diagnostics and contact support.";
+"mic.install.link" = "The audio driver or its folder is a symbolic link. Installation stopped. Copy the diagnostics and contact support.";
+"mic.install.write" = "The driver could not be written to the system audio folder. Check available disk space and retry from the app menu.";
+"mic.install.action" = "Install Virtual Microphone";
+"mic.install.ready" = "macOS recognizes the SayAll virtual microphone. Select the same device in SayAll and your voice typing app.";
+"mic.install.existing" = "An existing driver was found, but the audio device is not ready. The driver was preserved. Restart your Mac and check again from the app menu.";
+"mic.install.busy" = "Audio is in use or the request expired. Stop recording and playback, then try again from the app menu.";
+"mic.install.invalid" = "The driver could not be verified. Extract a fresh copy of SayAll for your Mac’s processor and try again.";
+"mic.install.restart" = "The microphone is not yet available for both input and output. Save your work, restart your Mac, and reopen SayAll.";
+"mic.install.failed" = "Installation did not finish. Check administrator access and choose Install Virtual Microphone… from the app menu to retry.";
+"mic.install.timeout" = "Installation timed out. Choose Install Virtual Microphone… from the app menu to check again.";
+"mic.install.unknown" = "Audio devices are temporarily unavailable. Check again later from the app menu.";

@@ -24,7 +24,7 @@ struct HardwareAnnouncement: Decodable, Equatable, Identifiable {
 
     private func localizedValue(_ values: [String: String], locale: Locale) -> String? {
         let preferred = locale.identifier.replacingOccurrences(of: "_", with: "-")
-        let language = locale.language.languageCode?.identifier ?? "en"
+        let language = locale.languageCode ?? "en"
         return values[preferred]
             ?? values[language]
             ?? values["en"]

@@ -558,6 +558,9 @@ struct FirstUseDiagnosticSnapshot {
         launchDaemonPresent: false
     )
     var voiceBinding: VoiceToolUserBinding? = nil
+#if SAYALL_LOCAL_MACOS12
+    var microphoneInstallation: VirtualMicrophoneSetup.Result? = nil
+#endif
     let generatedAt = Date()
 
     var onboardingVoiceKeyPolicy: String {
@@ -698,6 +701,9 @@ struct FirstUseDiagnosticSnapshot {
             "audio_status=\(audioStatus)",
             "recent_events:"
         ]
+#if SAYALL_LOCAL_MACOS12
+        lines.insert("microphone_install_last_result=\(microphoneInstallation?.rawValue ?? "none")", at: lines.count - 1)
+#endif
         lines.append(contentsOf: events.suffix(20).map { event in
             let timestamp = ISO8601DateFormatter().string(from: event.timestamp)
             var line = "- \(timestamp) \(event.kind.rawValue) step=\(event.step.rawValue) " +

@@ -274,6 +274,16 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private let updateInformation = UpdateInformationStore()
     private let hardwareAnnouncements = HardwareAnnouncementStore()
     private lazy var localization = LocalizationStore(settings: model.settings)
+#if SAYALL_LOCAL_MACOS12
+    private lazy var microphoneSetup = VirtualMicrophoneSetup(model: model, localization: localization)
+
+    @objc private func installVirtualMicrophone() {
+        showSettingsWindow(checkMicrophone: false)
+        if let window = settingsWindowController?.window {
+            microphoneSetup.request(in: window, automatic: false)
+        }
+    }
+#endif
     private var statusItem: NSStatusItem?
     private var statusItemPresentation: StatusItemPresentation = .disconnected
     private var appliedStatusItemPresentation: StatusItemPresentation?
@@ -319,6 +329,11 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private let macMicrophoneItem = NSMenuItem()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+#if SAYALL_LOCAL_MACOS12
+        model.requestMicrophoneInstallation = { [weak self] in
+            self?.installVirtualMicrophone()
+        }
+#endif
         AppLogger.shared.write(
             "APP BUILD diagnostic_schema=3 phase=completed result=metadata_observed " +
                 FirstUseDiagnosticSnapshot.buildIdentityFields(Bundle.main.infoDictionary ?? [:])
@@ -422,6 +437,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+#if SAYALL_LOCAL_MACOS12
+        microphoneSetup.cancel()
+#endif
         let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
         FnKeyDiagnostics.logSnapshot(
             source: "terminate_begin",
@@ -700,6 +718,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         macMicrophoneItem.action = #selector(toggleMacMicrophone)
         menu.addItem(macMicrophoneItem)
         menu.addItem(menuItem("connection.action.reconnect", action: #selector(reconnect)))
+#if SAYALL_LOCAL_MACOS12
+        menu.addItem(menuItem("mic.install.menu", action: #selector(installVirtualMicrophone)))
+#endif
         menu.addItem(menuItem("menu.show_logs", action: #selector(showLog)))
         menu.addItem(languageMenuItem())
         menu.addItem(.separator())
@@ -721,6 +742,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         let applicationMenuItem = NSMenuItem()
         let applicationMenu = NSMenu(title: localization.text("app.name"))
         applicationMenu.addItem(menuItem("menu.about", action: #selector(showAbout)))
+#if SAYALL_LOCAL_MACOS12
+        applicationMenu.addItem(menuItem("mic.install.menu", action: #selector(installVirtualMicrophone)))
+#endif
         applicationMenu.addItem(.separator())
         applicationMenu.addItem(responderMenuItem(
             "common.action.hide",
@@ -1306,7 +1330,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         }
     }
 
-    private func showSettingsWindow(initialSection: SettingsSection? = nil) {
+    private func showSettingsWindow(initialSection: SettingsSection? = nil, checkMicrophone: Bool = true) {
         if settingsWindowController == nil {
             settingsWindowController = makeSettingsWindowController(
                 initialSettingsSection: initialSection
@@ -1319,6 +1343,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         windowController.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+#if SAYALL_LOCAL_MACOS12
+        if checkMicrophone { microphoneSetup.request(in: window, automatic: true) }
+#endif
     }
 
     private func makeSettingsWindowController(

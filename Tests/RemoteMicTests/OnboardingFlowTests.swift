@@ -98,7 +98,7 @@ struct OnboardingFlowTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
             encoding: .utf8
         )
-        #expect(source.contains(".scrollIndicators(.hidden)"))
+        #expect(source.contains("ScrollView(.vertical, showsIndicators: false)"))
         #expect(source.contains("minHeight: max(0, proxy.size.height - 56)"))
         #expect(source.contains("alignment: .center"))
     }
@@ -5184,6 +5184,12 @@ struct OnboardingFlowTests {
             )
         )
 
+#if SAYALL_LOCAL_MACOS12
+        var report = snapshot
+        report.microphoneInstallation = .directory
+        #expect(report.redactedText.contains("microphone_install_last_result=directory"))
+        #expect(!report.redactedText.contains("/Library/"))
+#endif
         let text = snapshot.redactedText
         #expect(text.contains("failure=permission.input_monitoring_denied"))
         #expect(text.contains("voice_attempt=2"))
@@ -5227,6 +5233,20 @@ struct OnboardingFlowTests {
         #expect(!text.contains("UUID"))
         #expect(!text.contains("无线麦已经连接成功"))
     }
+
+#if SAYALL_LOCAL_MACOS12
+    @Test @MainActor func missingMicrophoneOffersInstallationWithoutAdvancingAudioStep() throws {
+        let fixture = try OnboardingOffscreenFixture(step: .audio, missingMicrophone: true)
+        defer { fixture.close() }
+        #expect(fixture.probe.actions["audio.install-microphone"] != nil)
+        var requests = 0
+        fixture.model.requestMicrophoneInstallation = { requests += 1 }
+        fixture.probe.invoke("audio.install-microphone")
+        #expect(requests == 1)
+        #expect(fixture.settings.onboardingStep == .audio)
+        #expect(fixture.settings.selectedAudioDeviceUID.isEmpty)
+    }
+#endif
 
     @Test @MainActor func offscreenOnboardingRegistersAndDrivesEveryInteractiveControl() throws {
         func invoke(_ id: String, on fixture: OnboardingOffscreenFixture) {
@@ -5551,7 +5571,8 @@ private final class OnboardingOffscreenFixture {
         autoSwitchEnabled: Bool? = nil,
         autoSwitchTargetID: String? = nil,
         autoSwitchRestore: Bool? = nil,
-        rerunWithLegacyFnTap: Bool? = nil
+        rerunWithLegacyFnTap: Bool? = nil,
+        missingMicrophone: Bool = false
     ) throws {
         let suiteName = "RemoteMicTests.Onboarding.Fixture.\(UUID().uuidString)"
         guard let defaults = TestUserDefaults(suiteName: suiteName) else {
@@ -5596,7 +5617,7 @@ private final class OnboardingOffscreenFixture {
         probe = OnboardingInteractionProbe(openURL: { _ in })
         model = BridgeAppModel(
             settings: settings,
-            initialAudioDevices: [
+            initialAudioDevices: missingMicrophone ? [] : [
                 AudioDeviceInfo(id: 1, uid: VirtualMicrophonePolicy.deviceUID, name: "MiRemoteV 2ch"),
                 AudioDeviceInfo(id: 2, uid: "BlackHole2ch_UID", name: "BlackHole 2ch"),
             ]

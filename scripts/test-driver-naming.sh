@@ -149,6 +149,46 @@ functions[driver_naming_safe_directory]=$functions[fixture_original_safe_directo
 python3 - "$ROOT" "$RELEASE_OUTPUT_DIR" "$WORK" "$RELEASE_ARCH" <<'PY'
 import hashlib, pathlib, plistlib, subprocess, sys
 root, output, work = map(pathlib.Path, sys.argv[1:4]); arch = sys.argv[4]
+import shutil
+# Exercise only the local installer preflight on a synthetic volume. The shared
+# PKG reconcile tests cannot catch regressions in this separate entry point.
+local_install = (root/'packaging/virtual-mic-driver/local/install.zsh').read_text()
+start = local_install.index('directory="${volume%/}/Library"')
+stop = local_install.index('prepare_driver_naming_directory "$volume"')
+preflight = local_install[start:stop]
+assert 'killall' not in preflight and 'volume=' not in preflight
+probe = r"""
+set -euo pipefail
+source "$1"
+volume="$2"
+destination="$volume/Library/Audio/Plug-Ins/HAL/MiRemoteV2ch.driver"
+permitted() { return 0; }
+driver_naming_directory_owner() { print 0; }
+driver_naming_safe_directory() { [[ "$(driver_naming_directory_issue "$1")" == safe ]]; }
+""" + preflight
+for scenario, expected in [('writable', 0), ('missing', 0), ('unsafe', 26), ('link', 28), ('duplicate', 23)]:
+    volume = work / ('local-' + scenario)
+    hal = volume / 'Library/Audio/Plug-Ins/HAL'
+    hal.parent.mkdir(parents=True)
+    if scenario == 'link':
+        target = volume / 'target'
+        target.mkdir()
+        target.chmod(0o775)
+        hal.symlink_to(target)
+    elif scenario != 'missing':
+        hal.mkdir()
+        hal.chmod(0o775)
+    if scenario == 'unsafe':
+        (volume / 'Library').chmod(0o775)
+    if scenario == 'duplicate':
+        shutil.copytree(output / 'MiRemoteV2ch.driver', hal / 'Copy.driver')
+    result = subprocess.run(['/bin/zsh', '-fc', probe, 'fixture',
+        root/'packaging/virtual-mic-driver/install/driver-naming.zsh', volume], capture_output=True)
+    assert result.returncode == expected, (scenario, result.returncode, result.stderr)
+    if scenario == 'duplicate':
+        assert (hal / 'Copy.driver').exists()
+    assert hal.stat().st_mode & 0o777 == (0o775 if scenario in ('unsafe', 'link') else 0o755)
+print('LOCAL DRIVER PREFLIGHT PASS')
 source = (root/'packaging/virtual-mic-driver/install/postinstall').read_text()
 health = source[source.index('driver_architecture() {'):source.index('test -f "$RELEASE_CONFIG"')]
 block = source[source.index('restore_previous_driver() {'):source.index('STAGED_DRIVER_TRASH_ROOT=')]

@@ -1370,14 +1370,13 @@ enum KeyboardInjector {
 
     static func focusFrontmostComposerForMacro() async throws -> Bool {
         let operationID = UUID().uuidString
-        let startedAt = ContinuousClock.now
+        let startedAt = DispatchTime.now().uptimeNanoseconds
         AppLogger.shared.write("MACRO FOCUS operation_id=\(operationID) phase=started result=requested")
         do {
             let focused = try await ComposerFocusRequest.perform { gate, requestID, completion in
                 focusFrontmostComposer(requestGate: gate, requestID: requestID, completion: completion)
             }
-            let elapsed = startedAt.duration(to: .now).components
-            let milliseconds = elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
+            let milliseconds = (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
             AppLogger.shared.write("MACRO FOCUS operation_id=\(operationID) phase=completed result=\(focused ? "focused" : "not_focused") elapsed_ms=\(milliseconds)")
             return focused
         } catch {

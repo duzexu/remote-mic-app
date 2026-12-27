@@ -778,7 +778,7 @@ fi
 plutil -remove SayAllChromecastIncluded "$APP_DIR/Contents/Info.plist" 2>/dev/null || true
 plutil -insert SayAllChromecastIncluded -bool "$SAYALL_CHROMECAST_INCLUDED" \
   "$APP_DIR/Contents/Info.plist"
-if [[ "$RELEASE_VARIANT" == "intel" ]]; then
+if [[ "$RELEASE_VARIANT" == "intel" || "${SAYALL_LOCAL_MACOS12:-0}" == 1 ]]; then
   plutil -replace LSMinimumSystemVersion -string "$RELEASE_MIN_SYSTEM_VERSION" \
     "$APP_DIR/Contents/Info.plist"
   plutil -replace SUFeedURL -string "$RELEASE_FEED_URL" \
@@ -847,7 +847,7 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
 fi
 ditto --norsrc --noextattr --noqtn --noacl \
   "$SPARKLE_FRAMEWORK" "$APP_DIR/Contents/Frameworks/Sparkle.framework"
-if [[ "$RELEASE_VARIANT" == "intel" ]]; then
+if [[ "$RELEASE_VARIANT" == "intel" || "${SAYALL_LOCAL_MACOS12:-0}" == 1 ]]; then
   for sparkle_binary in \
     "$APP_DIR/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" \
     "$APP_DIR/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
@@ -963,6 +963,21 @@ if [[ "$SAYALL_BUTTON_PROFILES_INCLUDED" == "true" &&
   ditto --norsrc --noextattr --noqtn --noacl \
     "$SAYALL_COMMON_PHRASES_RESOURCE_BUNDLE" \
     "$APP_DIR/Contents/Resources/SayAllCommonPhrases_SayAllCommonPhrases.bundle"
+fi
+# Only Monterey self-use builds carry a self-contained, architecture-specific driver.
+if [[ "${SAYALL_LOCAL_MACOS12:-0}" == 1 ]]; then
+  test "$SAYALL_BUILD_CHANNEL" = public
+  "$ROOT/scripts/verify-virtual-mic-driver.sh" "$OUTPUT_DIR/MiRemoteV2ch.driver" brand
+  (
+    stage="$(mktemp -d "$BUILD_SCRATCH_PATH/driver.XXXXXX")"
+    trap '/bin/rm -rf -- "$stage"' EXIT
+    ditto --norsrc --noextattr --noqtn --noacl "$OUTPUT_DIR/MiRemoteV2ch.driver" "$stage/MiRemoteV2ch.driver"
+    cp "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh" "$ROOT/packaging/virtual-mic-driver/local/install.zsh" "$stage/"
+    test -z "$(find "$stage" -type l -print -quit)"
+    archive="$APP_DIR/Contents/Resources/VirtualMicrophone.zip"
+    ditto -c -k --norsrc --noextattr --noqtn --noacl "$stage" "$archive"
+    plutil -insert SayAllDriverSHA256 -string "$(shasum -a 256 "$archive" | awk '{print $1}')" "$APP_DIR/Contents/Info.plist"
+  )
 fi
 run_release_stage app-sanitize-paths 60 \
   python3 "$ROOT/scripts/sanitize-release-paths.py" "$APP_DIR"

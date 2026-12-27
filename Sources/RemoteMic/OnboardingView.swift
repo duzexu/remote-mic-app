@@ -722,7 +722,7 @@ struct OnboardingView: View {
                 Color.clear.frame(height: 40)
             }
 
-            ScrollView(.vertical) {
+            ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: OnboardingStyle.pageSpacing) {
                     stepContent
                     if let failureReason, shouldShowStandaloneRecoveryCard(failureReason) {
@@ -732,7 +732,6 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .scrollIndicators(.hidden)
 
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -1703,11 +1702,10 @@ struct OnboardingView: View {
                     }
                 }
                 if availableInputSources.count > maxRows {
-                    ScrollView(.vertical) {
+                    ScrollView(.vertical, showsIndicators: true) {
                         rows
                     }
                     .frame(height: maxScrollHeight)
-                    .scrollIndicators(.visible)
                 } else {
                     rows
                 }
@@ -2022,7 +2020,7 @@ struct OnboardingView: View {
                     .frame(maxWidth: .infinity, minHeight: 120)
                     .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
             }
-            if localization.locale.language.languageCode?.identifier == "en" {
+            if localization.locale.languageCode == "en" {
                 Text(verbatim: localization.text(
                     "onboarding.voice_tool.guide.screenshot." +
                         resourceName.replacingOccurrences(of: "-", with: "_")
@@ -2680,6 +2678,15 @@ struct OnboardingView: View {
                             isComplete: false
                         )
                     }
+#if SAYALL_LOCAL_MACOS12
+                    onboardingActionButton(id: "audio.install-microphone") {
+                        model.requestMicrophoneInstallation?()
+                    } label: {
+                        Text(verbatim: localization.text("mic.install.repair"))
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+#endif
                 } else {
                     ForEach(supportedAudioDevices, id: \.uid) { device in
                         audioDeviceRow(device)
@@ -5702,15 +5709,22 @@ struct OnboardingView: View {
             siriRemoteComponent: model.siriRemoteComponentDiagnosticState,
             voiceBinding: settings.stagedVoiceToolBinding ?? settings.verifiedVoiceToolBinding
         )
+#if SAYALL_LOCAL_MACOS12
+        var report = snapshot
+        report.microphoneInstallation = VirtualMicrophoneSetup.lastResult()
+        let diagnosticText = report.redactedText
+#else
+        let diagnosticText = snapshot.redactedText
+#endif
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(snapshot.redactedText, forType: .string)
+        NSPasteboard.general.setString(diagnosticText, forType: .string)
         AppLogger.shared.write(
             "ONBOARDING DIAGNOSTICS copied step=\(settings.onboardingStep.rawValue) " +
                 "failure=\(failureReason?.rawValue ?? "none") " +
                 "siri_remote_component_installed=\(model.siriRemoteComponentDiagnosticState.isInstalled)"
         )
         AppLogger.shared.writeDiagnosticSummary(
-            snapshot.redactedText,
+            diagnosticText,
             event: "ONBOARDING DIAGNOSTICS"
         )
     }
